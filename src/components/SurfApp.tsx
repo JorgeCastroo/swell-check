@@ -1,11 +1,12 @@
 "use client";
 
 import { formatInTimeZone } from "date-fns-tz";
-import { ChevronDown, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { use, useMemo, useState } from "react";
 import { browser } from "react-dom";
 import { Button } from "@/components/ui/button";
+import { AppFooter } from "@/components/surf/AppFooter";
 import { BestTime } from "@/components/surf/BestTime";
 import { ConditionsHero } from "@/components/surf/ConditionsHero";
 import { DayPicker, type DaySummary } from "@/components/surf/DayPicker";
@@ -75,9 +76,21 @@ function MainScreen() {
             </span>
             <ChevronDown className="size-5 shrink-0 text-mist" strokeWidth={2.25} aria-hidden />
           </button>
-          <Button variant="ghost" size="icon" className="size-11 rounded-full" onClick={() => setSettingsOpen(true)} aria-label="Unidades">
-            <SlidersHorizontal className="size-5" strokeWidth={2} />
-          </Button>
+          <div className="flex shrink-0 items-center">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11 rounded-full text-mist"
+              onClick={() => query.refetch()}
+              disabled={query.isFetching}
+              aria-label="Atualizar previsão"
+            >
+              <RefreshCw className={cn("size-5", query.isFetching && "animate-spin")} strokeWidth={2} />
+            </Button>
+            <Button variant="ghost" size="icon" className="size-11 rounded-full" onClick={() => setSettingsOpen(true)} aria-label="Unidades">
+              <SlidersHorizontal className="size-5" strokeWidth={2} />
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -108,21 +121,7 @@ function MainScreen() {
               </p>
             )}
             <ForecastView key={spot.id} forecast={query.data} spot={spot} nowKey={nowKey} windUnit={windUnit} sizeUnit={sizeUnit} />
-            <footer className="space-y-1 pt-2 text-center text-xs text-mist">
-              <p>
-                {query.data.source === "mock" ? "Dados de teste" : "Open-Meteo"} · atualizado{" "}
-                <span className="tabular-nums">{formatInTimeZone(query.data.fetchedAt, spot.tz, "HH:mm")}</span> ·{" "}
-                <button
-                  type="button"
-                  onClick={() => query.refetch()}
-                  disabled={query.isFetching}
-                  className={cn("text-foam underline-offset-4 hover:underline", query.isFetching && "opacity-50")}
-                >
-                  {query.isFetching ? "atualizando…" : "atualizar"}
-                </button>
-              </p>
-              <p>Previsão de modelo. Confira o mar antes de cair.</p>
-            </footer>
+            <AppFooter year={formatInTimeZone(now, spot.tz, "yyyy")} />
           </>
         ) : query.isError ? (
           <div className="space-y-4 py-16 text-center">
