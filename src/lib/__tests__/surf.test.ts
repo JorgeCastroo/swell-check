@@ -6,6 +6,7 @@ import {
   bodyLabel,
   compassLabel,
   dayScore,
+  findSwells,
   periodFactor,
   rate,
   rateLabel,
@@ -267,11 +268,11 @@ describe("compassLabel", () => {
 });
 
 describe("mock", () => {
-  it("7 dias, terral de manhã e maral à tarde", () => {
+  it("10 dias, terral de manhã e maral à tarde", () => {
     const spot = getSpot("jaguaribe");
     const f = buildMock(spot, "2026-11-26");
-    expect(f.hours).toHaveLength(7 * 24);
-    expect(f.days).toHaveLength(7);
+    expect(f.hours).toHaveLength(10 * 24);
+    expect(f.days).toHaveLength(10);
     const morning = assessHour(f.hours[6], spot);
     const afternoon = assessHour(f.hours[15], spot);
     expect(morning.windKind).toBe("offshore");
@@ -287,5 +288,99 @@ describe("mock com a nova nota", () => {
     const assessed = f.hours.map((h) => assessHour(h, spot));
     const labels = f.days.map((d) => rateLabel(dayScore(assessed.filter((a) => a.time.startsWith(d.date)))!).key);
     expect(labels.filter((k) => k === "epic").length).toBeLessThan(labels.length);
+  });
+});
+
+describe("findSwells", () => {
+  const spot = { facing: FACING, exposure: 1 };
+  const base = buildMock(getSpot("jaguaribe"), "2026-11-26").hours[0];
+  const east = { height: 0.8, direction: 90, period: 5.5 };
+  const hourAt = (i: number, s1: SwellComponent, s2: SwellComponent) => ({
+    ...base,
+    time: `2026-11-${String(26 + Math.floor(i / 24)).padStart(2, "0")}T${String(i % 24).padStart(2, "0")}:00`,
+    swell1: s1,
+    swell2: s2,
+  });
+  const scores = (hs: { time: string }[]) => hs.map((h) => ({ time: h.time, score: 5 }));
+
+  it("só ondulação de vento não é swell", () => {
+    const hs = Array.from({ length: 48 }, (_, i) => hourAt(i, east, none));
+    expect(findSwells(hs, spot, scores(hs))).toEqual([]);
+  });
+
+  it("segue o swell mesmo quando ele troca de swell 1 para swell 2", () => {
+    const ground = { height: 0.9, direction: 165, period: 12 };
+    const hs = Array.from({ length: 30 }, (_, i) => (i % 2 ? hourAt(i, ground, east) : hourAt(i, east, ground)));
+    const ev = findSwells(hs, spot, scores(hs));
+    expect(ev).toHaveLength(1);
+    expect(ev[0].start).toBe(hs[0].time);
+    expect(ev[0].end).toBe(hs[29].time);
+    expect(ev[0].entry).toBe("front");
+    expect(ev[0].maxPeriod).toBe(12);
+  });
+
+  it("separa swells de direções diferentes e ignora os curtos", () => {
+    const sse = { height: 0.9, direction: 165, period: 12 };
+    const ene = { height: 0.9, direction: 100, period: 10 };
+    const hs = [
+      ...Array.from({ length: 10 }, (_, i) => hourAt(i, sse, east)),
+      ...Array.from({ length: 10 }, (_, i) => hourAt(10 + i, ene, east)),
+      ...Array.from({ length: 10 }, (_, i) => hourAt(20 + i, east, none)),
+      ...Array.from({ length: 3 }, (_, i) => hourAt(30 + i, sse, east)),
+    ];
+    const ev = findSwells(hs, spot, scores(hs));
+    expect(ev.map((e) => Math.round(e.peak.direction))).toEqual([165, 100]);
+  });
+
+  it("acha os dois swells do mock, com melhor dia", () => {
+    const s = getSpot("jaguaribe");
+    const f = buildMock(s, "2026-11-26");
+    const ev = findSwells(f.hours, s, f.hours.map((h) => assessHour(h, s)));
+    expect(ev).toHaveLength(2);
+    expect(ev[0].peak.time.slice(0, 10)).toBe("2026-11-28");
+    expect(ev[0].maxPeriod).toBeGreaterThanOrEqual(12);
+    expect(ev[1].start > ev[0].end).toBe(true);
+    expect(ev[0].bestDay).not.toBeNull();
+  });
+});
+
+describe("findSwells: chegada de swell novo", () => {
+  it("separa quando o período pula para cima, mesmo com a mesma direção", () => {
+    const s = getSpot("jaguaribe");
+    const base = buildMock(s, "2026-11-26").hours[0];
+    const east = { height: 0.8, direction: 90, period: 5.5 };
+    const mk = (i: number, period: number) => ({
+      ...base,
+      time: `2026-11-${String(26 + Math.floor(i / 24)).padStart(2, "0")}T${String(i % 24).padStart(2, "0")}:00`,
+      swell1: { height: 1, direction: 165, period },
+      swell2: east,
+    });
+    // Swell velho encurtando de 12 para 8,5 s; depois chega um novo com 13 s.
+    const hs = [...Array.from({ length: 12 }, (_, i) => mk(i, 12 - i * 0.3)), ...Array.from({ length: 12 }, (_, i) => mk(12 + i, 13 - i * 0.2))];
+    const ev = findSwells(hs, s, hs.map((h) => ({ time: h.time, score: 5 })));
+    expect(ev).toHaveLength(2);
+    expect(ev[1].start).toBe(hs[12].time);
+  });
+});
+
+describe("findSwells: fragmentos", () => {
+  it("junta um pedaço curto ao swell anterior", () => {
+    const s = getSpot("jaguaribe");
+    const base = buildMock(s, "2026-11-26").hours[0];
+    const east = { height: 0.8, direction: 90, period: 5.5 };
+    const mk = (i: number, period: number) => ({
+      ...base,
+      time: `2026-11-${String(26 + Math.floor(i / 24)).padStart(2, "0")}T${String(i % 24).padStart(2, "0")}:00`,
+      swell1: { height: 1, direction: 165, period },
+      swell2: east,
+    });
+    // 30 h de swell encurtando até ~8 s; some por 15 h e volta com 9,5 s por 8 h (cauda).
+    const hs = [...Array.from({ length: 30 }, (_, i) => mk(i, 12 - i * 0.13)), ...Array.from({ length: 8 }, (_, i) => mk(45 + i, 9.5))];
+    const ev = findSwells(hs, s, hs.map((h) => ({ time: h.time, score: 5 })));
+    expect(ev).toHaveLength(1);
+    expect(ev[0].end).toBe(hs[37].time);
+    // Com período bem maior, é um swell novo e fica separado.
+    const fresh = [...hs.slice(0, 30), ...Array.from({ length: 8 }, (_, i) => mk(45 + i, 13))];
+    expect(findSwells(fresh, s, fresh.map((h) => ({ time: h.time, score: 5 })))).toHaveLength(2);
   });
 });

@@ -1,3 +1,4 @@
+import { usePrefs } from "@/store/prefs";
 import type { Spot, SpotCalibration } from "./types";
 
 export const SPOTS: Spot[] = [
@@ -10,11 +11,19 @@ export const SPOTS: Spot[] = [
   { id: "frances", name: "Praia do Francês", region: "Marechal Deodoro, AL", lat: -9.7712, lon: -35.8385, facing: 110, exposure: 1.0, tz: "America/Maceio" },
 ];
 
-export const DEFAULT_SPOT_ID = "jaguaribe";
-export const DEFAULT_FAVORITES: string[] = [];
+/** Praias cadastradas + as que o usuário salvou no mapa. */
+export function allSpots(custom: Spot[] = usePrefs.getState().customSpots): Spot[] {
+  return [...SPOTS, ...custom];
+}
+
+/** Hook: lista de praias que reage quando o usuário salva uma nova. */
+export function useSpots(): Spot[] {
+  const custom = usePrefs((s) => s.customSpots);
+  return allSpots(custom);
+}
 
 export function getSpot(id: string): Spot {
-  return SPOTS.find((s) => s.id === id) ?? SPOTS[0];
+  return allSpots().find((s) => s.id === id) ?? SPOTS[0];
 }
 
 /** Distância em km entre dois pontos (haversine). */
@@ -26,8 +35,8 @@ export function distanceKm(lat1: number, lon1: number, lat2: number, lon2: numbe
 }
 
 /** Praias ordenadas pela distância até a posição. */
-export function spotsByDistance(lat: number, lon: number): { spot: Spot; km: number }[] {
-  return SPOTS.map((spot) => ({ spot, km: distanceKm(lat, lon, spot.lat, spot.lon) })).sort((a, b) => a.km - b.km);
+export function spotsByDistance(lat: number, lon: number, list: Spot[] = SPOTS): { spot: Spot; km: number }[] {
+  return list.map((spot) => ({ spot, km: distanceKm(lat, lon, spot.lat, spot.lon) })).sort((a, b) => a.km - b.km);
 }
 
 /** Aplica a calibração do usuário (Fase 5) sobre a praia. */

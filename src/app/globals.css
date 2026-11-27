@@ -131,3 +131,66 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ───────────── Mapa (Leaflet) ───────────── */
+/* Tiles cinza da Esri puxados para o azul-marinho do app. */
+.sc-map-base {
+  filter: sepia(0.4) hue-rotate(180deg) saturate(2.4) brightness(0.8) contrast(1.05);
+}
+.leaflet-container {
+  background: var(--color-abyss);
+  font-family: var(--font-sans);
+}
+.leaflet-control-attribution {
+  background: color-mix(in oklab, var(--color-abyss) 70%, transparent) !important;
+  color: var(--color-mist) !important;
+  font-size: 10px;
+}
+.leaflet-control-attribution a {
+  color: var(--color-mist) !important;
+}
+.sc-pin-wrap {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 0;
+}
+.sc-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--pin-rate) 30%, var(--color-deep));
+  border: 1.5px solid var(--pin-rate);
+  color: var(--color-foam);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.45);
+  white-space: nowrap;
+}
+.sc-pin.is-selected {
+  background: var(--color-foam);
+  color: var(--color-abyss);
+  border-width: 3px;
+  height: 32px;
+  font-size: 16px;
+}
+.sc-pin-arrow {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.sc-pin.is-selected .sc-pin-arrow {
+  filter: brightness(0.75);
+}
+.sc-pin.is-probe {
+  border-style: dashed;
+}

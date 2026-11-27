@@ -21,6 +21,7 @@ App de previsão de surf para mim e a galera.
 | Componentes | **shadcn/ui** (Radix por baixo) | Button, Card, Tabs, ToggleGroup, Drawer, Badge, Skeleton, Tooltip, Chart |
 | Ícones | **lucide-react** | O `Navigation2` girado serve de seta de vento e ondulação |
 | Gráficos | **Recharts** via `shadcn chart` | Gráficos de vento, mar e maré, com tema dos tokens |
+| Mapa | **Leaflet** + react-leaflet, tiles Esri Dark Gray (sem chave), Nominatim (busca) e Overpass (linha da costa) | Pins por praia; tiles tingidos de azul no CSS. CARTO passou a exigir chave |
 | Gaveta mobile | **vaul** (Drawer do shadcn) | Seletor de praia e unidades abrem de baixo, como app nativo |
 | Busca de dados | **TanStack Query** | Cache, `staleTime` de 30 min, retry, estado de carregando e erro |
 | Estado salvo | **zustand** + `persist` (localStorage) | Praia, favoritas, unidades, calibração e primeiro acesso |
@@ -37,7 +38,7 @@ Grátis, sem chave, com CORS: chamada direto do navegador.
 
 **Mar** (`https://marine-api.open-meteo.com/v1/marine`)
 ```
-?latitude={lat}&longitude={lon}&timezone={tz}&forecast_days=7
+?latitude={lat}&longitude={lon}&timezone={tz}&forecast_days=10
 &hourly=wave_height,wave_direction,wave_period,
 swell_wave_height,swell_wave_direction,swell_wave_period,
 secondary_swell_wave_height,secondary_swell_wave_direction,secondary_swell_wave_period,
@@ -48,7 +49,7 @@ ocean_current_velocity,ocean_current_direction
 
 **Tempo e vento** (`https://api.open-meteo.com/v1/forecast`)
 ```
-?latitude={lat}&longitude={lon}&timezone={tz}&forecast_days=7&wind_speed_unit=kmh
+?latitude={lat}&longitude={lon}&timezone={tz}&forecast_days=10&wind_speed_unit=kmh
 &hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m,
 apparent_temperature,precipitation_probability,precipitation,cloud_cover,uv_index,is_day
 &daily=sunrise,sunset,uv_index_max
@@ -56,6 +57,8 @@ apparent_temperature,precipitation_probability,precipitation,cloud_cover,uv_inde
 
 **Cuidados:**
 - Junte as duas respostas pelo campo `time`.
+- A ondulação vai só até ~10 dias (depois vem vazio): corte o fim da série sem dado de mar.
+- A API ordena swell 1 e swell 2 por energia, então eles trocam de lugar quando um swell novo cresce.
 - Se a API de mar der 400, tente de novo com a lista mínima: `wave_*`, `swell_wave_*` e `wind_wave_height`.
 - Direções dizem **de onde vem**. A correnteza é a exceção: diz **para onde vai**.
 - `ocean_current_velocity` vem em km/h.
@@ -119,6 +122,8 @@ Fuso: `America/Bahia` (Francês: `America/Maceio`). Sem favoritas padrão: cada 
 
 **Maré:** cheias e secas são máximos e mínimos locais da série horária; tendência pela hora seguinte.
 
+**Próximos swells** (`findSwells`): em cada hora, pega a partição (swell 1 ou 2) com período ≥ 8 s que mais entrega na praia; conta se entregar ≥ 0,3 m. Agrupa horas seguidas (buraco ≤ 12 h) com direção parecida (≤ 40°); um pulo de período ≥ 3 s marca um swell novo chegando. Trechos logo depois (≤ 24 h), na mesma direção e sem pulo de período, viram cauda do anterior. Precisa de ≥ 6 horas. Cada swell mostra direção, altura no mar, período, como entra, pico (~tamanho na praia) e o melhor dia pela nota do dia. Depois de 5 dias: "tendência".
+
 **Horas de surf:** 5h às 18h. "Melhor horário" = maior nota a partir de agora, nesse intervalo. Depois das 18h, mostra a melhor hora de amanhã.
 
 ---
@@ -177,11 +182,17 @@ Slider de hora: arrastar troca a hora; a trilha mostra a nota de cada hora do di
 Hero: "Agora · 6h" / 0,6–0,9 m / Meio metrão · cintura / Ondulação de SE · 10 s / ● Regular 4,7/10
 Vento: bússola + 12 km/h · Terral · de NO · rajada 18
 Melhor hora hoje: 6h · 0,8 m · terral ›
+Próximos swells: cards "Sáb 28 → Seg 30 · SSE 1,4 m 13 s · pico dom ~0,9 m na praia · melhor dia" — tocar abre o melhor dia
 Gráficos (segmentado): Vento | Mar | Maré — tocar troca a hora; linha coral na hora escolhida
 Ondulações: swell 1, swell 2, mar de vento, correnteza
 Tempo: água, ar, chuva, UV, nuvens, nascer, pôr do sol
-Rodapé: Open-Meteo · atualizado hh:mm · atualizar
+Rodapé: logo, Swell Check e © do ano
 ```
+
+**Mapa** (`/mapa`, botão no header): mapa escuro com um pin por praia (cor = nota, número = tamanho na praia, seta = para onde o vento vai, cor da seta = tipo de vento). Embaixo: dias, slider de hora e o card da praia tocada com "Ver previsão". Enquadra as praias a até 150 km da praia atual. Usa o mesmo cache de previsão de cada praia.
+- **Busca:** praias cadastradas na hora; Enter (ou "Buscar … no mapa") busca qualquer lugar no Nominatim (OpenStreetMap), ordenado pela distância até onde o mapa está olhando. Tocar num resultado voa até lá.
+- **Qualquer ponto da orla:** tocar no mapa (ou "Ver previsão aqui" com zoom ≥ 12) pega a linha da costa no Overpass (OSM), acha o trecho mais perto (até 3 km) e calcula para onde a praia olha: no OSM a terra fica à esquerda da costa, então `facing = rumo do trecho + 90°`. Se o Overpass cair, copia a orientação da praia cadastrada mais perto (até 40 km) e avisa "estimado". Em pontas de terra a conta pode errar: "ajustar" deixa escolher entre 8 direções.
+- **Salvar praia:** vira uma praia sua (zustand `customSpots`), aparece na gaveta, no mapa e na tela principal. Apaga pela lixeira na gaveta.
 
 **Estados:** skeleton no formato da tela · erro com "Tentar de novo" · sem conexão com cache: aviso e última previsão · sem maré: mensagem no lugar do gráfico.
 

@@ -1,5 +1,8 @@
 import type { DayInfo, Forecast, HourPoint, Spot } from "./types";
 
+/** A API de mar entrega ondulação para ~10 dias; depois disso vem vazio. */
+export const FORECAST_DAYS = 10;
+
 const MARINE_URL = "https://marine-api.open-meteo.com/v1/marine";
 const WEATHER_URL = "https://api.open-meteo.com/v1/forecast";
 
@@ -38,7 +41,7 @@ function baseParams(spot: Spot): URLSearchParams {
     latitude: String(spot.lat),
     longitude: String(spot.lon),
     timezone: spot.tz,
-    forecast_days: "7",
+    forecast_days: String(FORECAST_DAYS),
   });
 }
 
@@ -91,7 +94,7 @@ export function mergeForecast(spot: Spot, marine: OMResponse | null, weather: OM
   const marineIndex = new Map<string, number>();
   mh?.time.forEach((t, i) => marineIndex.set(t, i));
 
-  const hours: HourPoint[] = (wh?.time ?? []).map((time, wi) => {
+  const allHours: HourPoint[] = (wh?.time ?? []).map((time, wi) => {
     const mi = marineIndex.get(time);
     const isDay = num(wh, "is_day", wi);
     return {
@@ -121,13 +124,18 @@ export function mergeForecast(spot: Spot, marine: OMResponse | null, weather: OM
     };
   });
 
+  // Corta o fim da série onde a API de mar já não tem dado.
+  let last = allHours.length - 1;
+  while (last >= 0 && allHours[last].wave.height == null && allHours[last].swell1.height == null) last--;
+  const hours = allHours.slice(0, last + 1);
+  const hourDates = new Set(hours.map((h) => h.time.slice(0, 10)));
+
   const wd = weather.daily;
-  const days: DayInfo[] = (wd?.time ?? []).map((date, i) => ({
-    date,
-    sunrise: str(wd, "sunrise", i),
-    sunset: str(wd, "sunset", i),
-    uvMax: num(wd, "uv_index_max", i),
-  }));
+  const days: DayInfo[] = (wd?.time ?? []).flatMap((date, i) =>
+    hourDates.has(date)
+      ? [{ date, sunrise: str(wd, "sunrise", i), sunset: str(wd, "sunset", i), uvMax: num(wd, "uv_index_max", i) }]
+      : [],
+  );
 
   return {
     spotId: spot.id,

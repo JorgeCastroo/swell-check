@@ -60,3 +60,8 @@ export function dayLabel(date: string, today: string): string {
   const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   return `${WEEKDAYS[wd]} ${d}`;
 }
+
+/** Texto para busca: sem acento e minúsculo ("Itapuã" → "itapua"). */
+export function normalizeText(s: string): string {
+  return s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+}

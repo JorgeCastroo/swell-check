@@ -1,7 +1,8 @@
 "use client";
 
 import { formatInTimeZone } from "date-fns-tz";
-import { ChevronDown, RefreshCw, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, Map as MapIcon, RefreshCw, SlidersHorizontal } from "lucide-react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { use, useMemo, useState } from "react";
 import { browser } from "react-dom";
@@ -11,6 +12,7 @@ import { BestTime } from "@/components/surf/BestTime";
 import { ConditionsHero } from "@/components/surf/ConditionsHero";
 import { DayPicker, type DaySummary } from "@/components/surf/DayPicker";
 import { HourSlider } from "@/components/surf/HourSlider";
+import { NextSwells } from "@/components/surf/NextSwells";
 import { ForecastTabs } from "@/components/surf/ForecastTabs";
 import { Onboarding } from "@/components/surf/Onboarding";
 import { SettingsDrawer } from "@/components/surf/SettingsDrawer";
@@ -22,7 +24,7 @@ import { useForecast } from "@/hooks/useForecast";
 import { useNow } from "@/hooks/useNow";
 import { dayLabel, hourLabel, sizeValue, windValue } from "@/lib/format";
 import { getSpot, withCalibration } from "@/lib/spots";
-import { assessHour, bestHour, dateOf, dayRange, dayScore, isSurfHour, rateLabel, tideEvents, tideTrend } from "@/lib/surf";
+import { assessHour, bestHour, dateOf, dayRange, dayScore, findSwells, isSurfHour, rateLabel, tideEvents, tideTrend } from "@/lib/surf";
 import type { Forecast, Spot } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { usePrefs, type SizeUnit, type WindUnit } from "@/store/prefs";
@@ -86,6 +88,11 @@ function MainScreen() {
               aria-label="Atualizar previsão"
             >
               <RefreshCw className={cn("size-5", query.isFetching && "animate-spin")} strokeWidth={2} />
+            </Button>
+            <Button asChild variant="ghost" size="icon" className="size-11 rounded-full text-mist">
+              <Link href={mock ? "/mapa?mock=1" : "/mapa"} aria-label="Mapa das praias">
+                <MapIcon className="size-5" strokeWidth={2} />
+              </Link>
             </Button>
             <Button variant="ghost" size="icon" className="size-11 rounded-full" onClick={() => setSettingsOpen(true)} aria-label="Unidades">
               <SlidersHorizontal className="size-5" strokeWidth={2} />
@@ -157,6 +164,7 @@ function ForecastView({ forecast, spot, nowKey, windUnit, sizeUnit }: ForecastVi
 
   const assessed = useMemo(() => hours.map((h) => assessHour(h, spot)), [hours, spot]);
   const allTideEvents = useMemo(() => tideEvents(hours.map((h) => ({ time: h.time, level: h.seaLevel }))), [hours]);
+  const swells = useMemo(() => findSwells(hours, spot, assessed), [hours, spot, assessed]);
 
   const dates = days.length ? days.map((d) => d.date) : [...new Set(hours.map((h) => dateOf(h.time)))];
   const activeDay =
@@ -215,6 +223,11 @@ function ForecastView({ forecast, spot, nowKey, windUnit, sizeUnit }: ForecastVi
 
   const selectTime = (time: string) => setSelection({ day: dateOf(time), time });
   const selectDay = (day: string) => setSelection({ day, time: null });
+  const openSwellDay = (day: string) => {
+    selectDay(day);
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+  };
 
   const label = dayLabel(activeDay, today);
   const whenLabel = activeTime === nowKey ? `Agora · ${hourLabel(activeTime)}` : `${label} · ${hourLabel(activeTime)}`;
@@ -235,6 +248,7 @@ function ForecastView({ forecast, spot, nowKey, windUnit, sizeUnit }: ForecastVi
         sizeUnit={sizeUnit}
         onSelect={selectTime}
       />
+      <NextSwells events={swells} nowKey={nowKey} daysAhead={dates.length} sizeUnit={sizeUnit} onOpenDay={openSwellDay} />
       <ForecastTabs
         windRows={windRows}
         waveRows={waveRows}

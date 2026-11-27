@@ -1,27 +1,29 @@
 "use client";
 
-import { LocateFixed, Search, Star } from "lucide-react";
+import { LocateFixed, Search, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { LOCATION_MESSAGE, useLocation } from "@/hooks/useLocation";
-import { SPOTS, spotsByDistance } from "@/lib/spots";
+import { normalizeText } from "@/lib/format";
+import { spotsByDistance, useSpots } from "@/lib/spots";
 import { cn } from "@/lib/utils";
 import { usePrefs } from "@/store/prefs";
 import { SpotList } from "./SpotList";
-
-const normalize = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 export function SpotDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const spotId = usePrefs((s) => s.spotId);
   const favorites = usePrefs((s) => s.favorites);
   const setSpot = usePrefs((s) => s.setSpot);
   const toggleFavorite = usePrefs((s) => s.toggleFavorite);
+  const customSpots = usePrefs((s) => s.customSpots);
+  const removeCustomSpot = usePrefs((s) => s.removeCustomSpot);
   const [query, setQuery] = useState("");
   const { status, coords, request } = useLocation();
+  const spots = useSpots();
 
-  const q = normalize(query.trim());
-  const all = coords ? spotsByDistance(coords.lat, coords.lon) : SPOTS.map((spot) => ({ spot }));
-  const items = all.filter(({ spot }) => !q || normalize(`${spot.name} ${spot.region}`).includes(q));
+  const q = normalizeText(query.trim());
+  const all = coords ? spotsByDistance(coords.lat, coords.lon, spots) : spots.map((spot) => ({ spot }));
+  const items = all.filter(({ spot }) => !q || normalizeText(`${spot.name} ${spot.region}`).includes(q));
   const message = LOCATION_MESSAGE[status];
 
   return (
@@ -68,7 +70,19 @@ export function SpotDrawer({ open, onOpenChange }: { open: boolean; onOpenChange
               }}
               trailing={(spot) => {
                 const fav = favorites.includes(spot.id);
+                const custom = customSpots.some((c) => c.id === spot.id);
                 return (
+                  <>
+                  {custom && (
+                    <button
+                      type="button"
+                      onClick={() => removeCustomSpot(spot.id)}
+                      aria-label={`Apagar ${spot.name}`}
+                      className="grid size-11 shrink-0 place-items-center"
+                    >
+                      <Trash2 className="size-5 text-mist" strokeWidth={2} />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => toggleFavorite(spot.id)}
@@ -78,6 +92,7 @@ export function SpotDrawer({ open, onOpenChange }: { open: boolean; onOpenChange
                   >
                     <Star className={cn("size-5", fav ? "fill-sand text-sand" : "text-mist")} strokeWidth={2} />
                   </button>
+                  </>
                 );
               }}
             />

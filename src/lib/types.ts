@@ -99,3 +99,16 @@ export interface TideEvent {
   level: number;
   type: "high" | "low";
 }
+
+/** Uma entrada de swell de fundo (período longo) detectada na previsão. */
+export interface SwellEvent {
+  start: string;
+  end: string;
+  /** Hora em que o swell entrega mais na praia. */
+  peak: { time: string; height: number; period: number; direction: number; beach: number };
+  /** Maior período durante o swell (costuma ser na chegada). */
+  maxPeriod: number;
+  entry: SwellEntry;
+  /** Melhor dia durante o swell, pela nota do dia (inclui vento). */
+  bestDay: { date: string; score: number; rate: RateKey; label: string } | null;
+}

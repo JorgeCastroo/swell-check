@@ -11,6 +11,7 @@ import type {
   SurfSize,
   SwellComponent,
   SwellEntry,
+  SwellEvent,
   TideEvent,
   TideTrend,
   WindKind,
@@ -333,4 +334,105 @@ export function compassLabel(deg: number): string {
 /** Índice (0–15) da fatia da bússola. */
 export function compassSector(deg: number): number {
   return Math.round(normDeg(deg) / 22.5) % 16;
+}
+
+/* ───────────── Próximos swells ───────────── */
+
+/** Swell de fundo: período a partir disso. Abaixo é ondulação de vento. */
+export const GROUNDSWELL_MIN_PERIOD = 8;
+/** Quanto o swell precisa entregar na praia para contar. */
+export const SWELL_EVENT_MIN_BEACH = 0.3;
+/** Mínimo de horas para virar um swell. */
+const SWELL_EVENT_MIN_HOURS = 6;
+/** Buraco máximo (em horas) dentro do mesmo swell. */
+const SWELL_EVENT_MAX_GAP = 12;
+/** Buraco máximo (em horas) para um trecho ainda contar como cauda do swell anterior. */
+const SWELL_EVENT_TAIL_GAP = 24;
+/** Salto de período (para cima) que indica um swell novo chegando. */
+const SWELL_EVENT_NEW_ARRIVAL_JUMP = 3;
+/** Mudança de direção que separa um swell de outro. */
+const SWELL_EVENT_MAX_TURN = 40;
+
+/**
+ * Acha as entradas de swell de fundo na previsão. A API troca swell 1 e
+ * swell 2 de lugar conforme a energia, então em cada hora usa a partição de
+ * período longo que mais entrega na praia, e agrupa horas seguidas com
+ * direção parecida.
+ */
+export function findSwells(
+  hours: HourPoint[],
+  spot: Pick<Spot, "facing" | "exposure">,
+  assessed: { time: string; score: number }[],
+): SwellEvent[] {
+  type Hit = { i: number; c: Required<{ [K in keyof SwellComponent]: number }>; beach: number };
+  const hits: Hit[] = [];
+  hours.forEach((h, i) => {
+    let best: Hit | null = null;
+    for (const c of [h.swell1, h.swell2]) {
+      if (c.height == null || c.direction == null || c.period == null || c.period < GROUNDSWELL_MIN_PERIOD) continue;
+      const beach = componentAtBeach(c, spot);
+      if (beach >= SWELL_EVENT_MIN_BEACH && (!best || beach > best.beach)) {
+        best = { i, c: { height: c.height, direction: c.direction, period: c.period }, beach };
+      }
+    }
+    if (best) hits.push(best);
+  });
+
+  const runs: Hit[][] = [];
+  for (const hit of hits) {
+    const run = runs[runs.length - 1];
+    const prev = run?.[run.length - 1];
+    const sameSwell =
+      prev &&
+      hit.i - prev.i <= SWELL_EVENT_MAX_GAP &&
+      angleDiff(hit.c.direction, run[0].c.direction) <= SWELL_EVENT_MAX_TURN &&
+      hit.c.period - prev.c.period < SWELL_EVENT_NEW_ARRIVAL_JUMP;
+    if (sameSwell) {
+      run.push(hit);
+    } else {
+      runs.push([hit]);
+    }
+  }
+
+  // A API oscila entre partições; trechos logo depois, na mesma direção e sem pulo de período, são a cauda do swell.
+  const merged: Hit[][] = [];
+  for (const run of runs) {
+    const prev = merged[merged.length - 1];
+    const maxPeriod = (r: Hit[]) => Math.max(...r.map((h) => h.c.period));
+    const lastPeriod = (r: Hit[]) => r[r.length - 1].c.period;
+    const isTail =
+      prev &&
+      run[0].i - prev[prev.length - 1].i <= SWELL_EVENT_TAIL_GAP &&
+      angleDiff(run[0].c.direction, prev[0].c.direction) <= SWELL_EVENT_MAX_TURN &&
+      // Sem pulo de período: é o mesmo swell, não um novo chegando.
+      maxPeriod(run) < lastPeriod(prev) + SWELL_EVENT_NEW_ARRIVAL_JUMP;
+    if (isTail) prev.push(...run);
+    else merged.push(run);
+  }
+
+  return merged
+    .filter((run) => run.length >= SWELL_EVENT_MIN_HOURS)
+    .map((run) => {
+      const peak = run.reduce((a, b) => (b.beach > a.beach ? b : a));
+      const start = hours[run[0].i].time;
+      const end = hours[run[run.length - 1].i].time;
+
+      let bestDay: SwellEvent["bestDay"] = null;
+      for (const date of new Set(run.map((r) => dateOf(hours[r.i].time)))) {
+        const score = dayScore(assessed.filter((a) => dateOf(a.time) === date));
+        if (score != null && (!bestDay || score > bestDay.score)) {
+          const { key, label } = rateLabel(score);
+          bestDay = { date, score, rate: key, label };
+        }
+      }
+
+      return {
+        start,
+        end,
+        peak: { time: hours[peak.i].time, ...peak.c, beach: peak.beach },
+        maxPeriod: Math.max(...run.map((r) => r.c.period)),
+        entry: swellExposure(peak.c.direction, spot.facing),
+        bestDay,
+      };
+    });
 }
