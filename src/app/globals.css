@@ -1,0 +1,133 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ───────────── Swell Check tokens (paleta do logo) ───────────── */
+@theme {
+  /* Superfícies e texto */
+  --color-abyss: #060c1c;
+  --color-deep: #0c1630;
+  --color-reef: #15224a;
+  --color-line: #1c2a52;
+  --color-foam: #f2f5fa;
+  --color-mist: #8d9ab6;
+
+  /* Marca */
+  --color-sea: #5fd4e6;
+  --color-swell: #3b74d8;
+  --color-sand: #f1d9a7;
+  --color-coral: #ff7a5c;
+
+  /* Nota */
+  --color-rate-flat: #4b6470;
+  --color-rate-poor: #e5534b;
+  --color-rate-weak: #f07f3c;
+  --color-rate-fair: #f2b33a;
+  --color-rate-good: #2fbf71;
+  --color-rate-great: #1fb5d6;
+  --color-rate-epic: #a67cff;
+
+  /* Vento */
+  --color-offshore: #2fbf71;
+  --color-cross: #f2b33a;
+  --color-onshore: #e5534b;
+  --color-calm: #5fb3c8;
+
+  /* Fontes */
+  --font-sans: "Barlow", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Barlow Condensed", "Barlow", ui-sans-serif, sans-serif;
+}
+
+/* ───────────── Mapeamento shadcn ───────────── */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* App é dark-only: :root e .dark usam os mesmos tokens. */
+:root,
+.dark {
+  color-scheme: dark;
+  --radius: 0.875rem;
+  --background: var(--color-abyss);
+  --foreground: var(--color-foam);
+  --card: var(--color-deep);
+  --card-foreground: var(--color-foam);
+  --popover: var(--color-reef);
+  --popover-foreground: var(--color-foam);
+  --primary: var(--color-foam);
+  --primary-foreground: var(--color-abyss);
+  --secondary: var(--color-reef);
+  --secondary-foreground: var(--color-foam);
+  --muted: var(--color-reef);
+  --muted-foreground: var(--color-mist);
+  --accent: var(--color-reef);
+  --accent-foreground: var(--color-foam);
+  --destructive: var(--color-rate-poor);
+  --border: var(--color-line);
+  --input: var(--color-line);
+  --ring: var(--color-mist);
+  --chart-1: var(--color-sea);
+  --chart-2: var(--color-swell);
+  --chart-3: var(--color-sand);
+  --chart-4: var(--color-coral);
+  --chart-5: var(--color-mist);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
